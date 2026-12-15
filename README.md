@@ -39,6 +39,8 @@ end
 `with_context(**attrs) { ... }` is the only way to add context.
 
 - Keys must be Symbols; values must be String, Symbol, Integer, Float, true, false or nil. Anything else raises `ArgumentError` immediately. A missing block also raises `ArgumentError`.
+  The keys `:event` and `:level` are reserved for the event envelope and are rejected, as is an `:event` payload key
+  in `emit`. `measure` likewise reserves the payload keys `:duration_ms` and `:error`.
 - Nested blocks merge shallowly; child keys override parent keys. The previous value is restored in `ensure`, even on exceptions.
 - `DomainProbes::Probe.current_context` (alias: `DomainProbes::Context.current`) returns a frozen Hash.
 - Storage is `Fiber[:domain_probes_context]`, always holding a frozen Hash that is replaced, never mutated.
@@ -131,7 +133,8 @@ PlaceOrder.new(probe: DomainProbes::NullProbe.new)   # no-op probe for tests tha
 
 `capture` records the events emitted by the current fiber and by threads/fibers spawned inside the block; the real
 subscribers do not receive them. Other threads keep emitting to the real subscribers, and nested `capture` calls work.
-`NullProbe` accepts any call; `with_context`/`measure` just yield.
+`NullProbe` accepts any call; `measure` just yields, and `with_context` yields after running the same validation
+as a real probe, so tests cannot pass with a context the real probe would refuse.
 
 ## Development
 
