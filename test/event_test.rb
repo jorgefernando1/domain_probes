@@ -17,4 +17,12 @@ class EventTest < ProbeTest
     assert_kind_of Time, e.timestamp
     assert_raises(FrozenError) { e.payload[:q] = 1 }
   end
+
+  def test_payload_strings_are_copied_and_frozen
+    s = +"a"
+    e = DomainProbes::Event.new(name: "x", level: :info, payload: { v: s })
+    s << "ZZ"
+    assert_equal "a", e.payload[:v]
+    assert_predicate e.payload[:v], :frozen?
+  end
 end

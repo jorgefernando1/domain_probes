@@ -156,4 +156,15 @@ class ContextTest < ProbeTest
     threads.each(&:join)
     assert_equal [{ n: 1 }, { n: 2 }], 2.times.map { results.pop }.sort_by { _1[:n] }
   end
+
+  def test_context_strings_are_copied_and_frozen
+    s = +"a"
+    captured = nil
+    DomainProbes::Probe.new.with_context(k: s) do
+      captured = DomainProbes::Context.current
+      s << "ZZ"
+    end
+    assert_equal({ k: "a" }, captured)
+    assert_predicate captured[:k], :frozen?
+  end
 end

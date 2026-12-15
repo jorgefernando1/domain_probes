@@ -19,12 +19,18 @@ module DomainProbes
 
         validate!(attributes)
         previous = Fiber[KEY]
-        Fiber[KEY] = current.merge(attributes).freeze
+        Fiber[KEY] = current.merge(frozen_copy(attributes)).freeze
         begin
           yield
         ensure
           Fiber[KEY] = previous
         end
+      end
+
+      # Copy of a hash whose unfrozen String values are replaced by frozen
+      # copies, so later mutation by the caller cannot rewrite recorded data.
+      def frozen_copy(hash)
+        hash.transform_values { |v| v.is_a?(String) && !v.frozen? ? v.dup.freeze : v }
       end
 
       private
