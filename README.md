@@ -22,8 +22,9 @@ without the `Probe` suffix, underscored: `ChargeCardProbe` -> `charge_card`,
 
 Levels: `:debug`, `:info` (default), `:warn`, `:error`.
 
-`measure(name, **payload) { ... }` emits exactly one event after the block with `duration_ms`
-(Float, monotonic clock) and, if the block raised, `error` (exception class name); the exception is re-raised.
+`measure(name, **payload) { ... }` emits exactly one event when the block ends, however it ends (normal return,
+exception, or a non-local `return`/`break`/`throw`), with `duration_ms` (Float, monotonic clock) and, if the block
+raised, `error` (exception class name); the exception is re-raised and never masked by a failing subscriber.
 It returns the block's value. The level is not changed automatically on error.
 
 ## Context
@@ -61,15 +62,19 @@ DomainProbes.reset_subscribers!
 ```
 
 `LoggerSubscriber` writes one JSON line per event: `{event, level, **context, **payload}` (payload wins over
-context), at the event's level. Timestamps are left to the Logger's formatter.
+context), at the event's level. Timestamps are left to the Logger's formatter. Values JSON cannot represent are
+repaired rather than dropping the event: `NaN`/`Infinity` become the strings `"NaN"`/`"Infinity"`, and invalid or
+binary strings are converted to UTF-8 with replacement characters.
 
 An `Event` is an immutable value with `name`, `level`, `payload`, `context` (frozen snapshot) and `timestamp`.
+String values are copied and frozen, so mutating a string after emitting does not change recorded events.
 
 ### Failure isolation
 
-A subscriber raising `StandardError` never breaks business code or other subscribers. The error goes to
+A subscriber raising `StandardError` never stops the other subscribers. The error goes to
 `DomainProbes.on_error`, a callable taking `(error, event)`. The default re-raises when `ENV["RACK_ENV"]` or
-`ENV["RAILS_ENV"]` is `"test"` (so broken subscribers fail your suite), otherwise `warn`s to stderr.
+`ENV["RAILS_ENV"]` is `"test"` (so broken subscribers fail your suite), otherwise `warn`s to stderr. If `on_error`
+itself raises, the first such error propagates, but only after every subscriber has received the event.
 
 ```ruby
 DomainProbes.on_error = ->(error, event) { Sentry.capture_exception(error) }
@@ -124,7 +129,8 @@ events.first.context    # => {order_id: 1, user_id: 2}
 PlaceOrder.new(probe: DomainProbes::NullProbe.new)   # no-op probe for tests that don't care
 ```
 
-`capture` temporarily replaces all subscribers with a recorder and restores them afterwards, even on exceptions.
+`capture` records the events emitted by the current fiber and by threads/fibers spawned inside the block; the real
+subscribers do not receive them. Other threads keep emitting to the real subscribers, and nested `capture` calls work.
 `NullProbe` accepts any call; `with_context`/`measure` just yield.
 
 ## Development
