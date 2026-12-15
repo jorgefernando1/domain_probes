@@ -20,7 +20,19 @@ Ruby >= 3.2, zero runtime dependencies. See `GLOSSARY.md` for the vocabulary.
 
 ## Installation
 
-The gem is not published on RubyGems yet. Point your Gemfile at the repository:
+Install the gem from [RubyGems](https://rubygems.org/gems/domain_probes). Add it to your Gemfile:
+
+```ruby
+gem "domain_probes"
+```
+
+Then run `bundle install`. Without Bundler, install it directly:
+
+```
+gem install domain_probes
+```
+
+To track unreleased changes, point your Gemfile at the repository:
 
 ```ruby
 gem "domain_probes", git: "https://github.com/jorgefernando1/domain_probes.git"
