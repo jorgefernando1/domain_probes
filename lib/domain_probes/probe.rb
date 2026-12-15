@@ -17,16 +17,16 @@ module DomainProbes
         explicit_namespace || derived_namespace
       end
 
+      def current_context
+        Context.current
+      end
+
       protected
 
       def explicit_namespace
         return @namespace if @namespace
 
         superclass.explicit_namespace if superclass.respond_to?(:explicit_namespace, true)
-      end
-
-      def current_context
-        Context.current
       end
 
       private
