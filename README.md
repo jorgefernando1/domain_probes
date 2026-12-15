@@ -19,6 +19,9 @@ end
 Event names are `"<namespace>.<name>"`. The namespace comes from the class name's last segment,
 without the `Probe` suffix, underscored: `ChargeCardProbe` -> `charge_card`,
 `Billing::PaymentGatewayProbe` -> `payment_gateway`. Override with `namespace "payment"` in the class body.
+An explicit namespace is inherited by subclasses; a derived one is not (each subclass derives from its own name),
+so a shared base class such as `ApplicationProbe` never renames its children's events. To keep a variant under its
+parent's name, or to nest it (`"order.refund"`), declare `namespace` on it.
 
 Levels: `:debug`, `:info` (default), `:warn`, `:error`.
 

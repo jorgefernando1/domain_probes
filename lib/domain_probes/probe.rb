@@ -7,10 +7,22 @@ module DomainProbes
 
     class << self
       # Sets (with an argument) or reads the event namespace.
-      # Default: class name's last segment, "Probe" suffix stripped, underscored.
+      #
+      # An explicit namespace is inherited by subclasses. Without one, the
+      # namespace is derived from this class's own name (last segment, "Probe"
+      # suffix stripped, underscored) and is never inherited, so an abstract
+      # base like ApplicationProbe does not rename its subclasses' events.
       def namespace(value = nil)
         @namespace = value.to_s.freeze unless value.nil?
-        @namespace || derived_namespace
+        explicit_namespace || derived_namespace
+      end
+
+      protected
+
+      def explicit_namespace
+        return @namespace if @namespace
+
+        superclass.explicit_namespace if superclass.respond_to?(:explicit_namespace, true)
       end
 
       def current_context

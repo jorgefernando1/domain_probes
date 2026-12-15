@@ -138,4 +138,34 @@ class ProbeBehaviourTest < ProbeTest
   def test_emit_rejects_reserved_event_key
     assert_raises(ArgumentError) { DomainProbes::Testing.capture { Timer.new.send(:emit, :x, event: "hijack") } }
   end
+
+  class Base < DomainProbes::Probe; end
+  class Payments < DomainProbes::Probe
+    namespace "payment"
+  end
+  class Refunds < Payments; end
+  class Disputes < Payments
+    namespace "dispute"
+  end
+  class DerivedChildProbe < OrderProbe; end
+
+  def test_explicit_namespace_is_inherited_by_subclasses
+    assert_equal "payment", Refunds.namespace
+    assert_equal "payment", Class.new(Payments).namespace
+  end
+
+  def test_subclass_can_override_an_inherited_namespace
+    assert_equal "dispute", Disputes.namespace
+    assert_equal "payment", Payments.namespace, "the parent is not affected"
+  end
+
+  def test_derived_namespace_is_not_inherited
+    assert_equal "derived_child", DerivedChildProbe.namespace
+    assert_equal "order", OrderProbe.namespace
+    assert_equal "base", Base.namespace
+  end
+
+  def test_abstract_base_does_not_rename_subclasses
+    assert_equal "order", Class.new(Base) { def self.name = "OrderProbe" }.namespace
+  end
 end
