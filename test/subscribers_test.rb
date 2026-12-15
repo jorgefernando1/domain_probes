@@ -79,4 +79,45 @@ class SubscribersTest < ProbeTest
     DomainProbes.subscribe(->(_e) { raise Exception, "fatal" })
     assert_raises(Exception) { P.new.go }
   end
+
+  def test_remaining_subscribers_run_when_one_fails
+    seen = []
+    DomainProbes.subscribe(->(_e) { raise "first fails" })
+    DomainProbes.subscribe(->(e) { seen << e.name })
+    DomainProbes.on_error = ->(_err, _ev) {}
+    P.new.go
+    assert_equal ["t.go"], seen
+  end
+
+  def test_raising_on_error_does_not_skip_subscribers
+    seen = []
+    DomainProbes.subscribe(->(_e) { raise "first fails" })
+    DomainProbes.subscribe(->(e) { seen << e.name })
+    DomainProbes.on_error = ->(_err, _ev) { raise "handler fails" }
+    error = assert_raises(RuntimeError) { P.new.go }
+    assert_equal "handler fails", error.message
+    assert_equal ["t.go"], seen, "later subscribers still run before the error surfaces"
+  end
+
+  def logged_lines
+    io = StringIO.new
+    logger = Logger.new(io, formatter: ->(_s, _t, _p, msg) { "#{msg}\n" })
+    DomainProbes.subscribe(DomainProbes::Subscribers::LoggerSubscriber.new(logger))
+    yield
+    io.string.lines.map { JSON.parse(_1, symbolize_names: true) }
+  end
+
+  def test_logger_survives_nan_and_infinity
+    lines = logged_lines do
+      P.new.with_context(x: Float::NAN) { P.new.go(y: Float::INFINITY, z: 1.5) }
+    end
+    assert_equal({ event: "t.go", level: "info", x: "NaN", y: "Infinity", z: 1.5 }, lines.first)
+  end
+
+  def test_logger_survives_binary_and_invalid_utf8_strings
+    lines = logged_lines { P.new.go(bin: "\xff".b, bad: "ok\xff") }
+    assert_equal 1, lines.size
+    assert_includes lines.first[:bin], "\uFFFD"
+    assert_equal "ok\uFFFD", lines.first[:bad]
+  end
 end
