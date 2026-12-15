@@ -92,4 +92,22 @@ class TestingHelpersTest < ProbeTest
     end
     assert_equal 1, outer.size
   end
+
+  def test_null_probe_rejects_what_the_real_probe_rejects
+    n = DomainProbes::NullProbe.new
+    assert_raises(ArgumentError) { n.with_context(a: [1]) { } }
+    assert_raises(ArgumentError) { n.with_context(event: "x") { } }
+    assert_raises(ArgumentError) { n.with_context(a: 1) }
+  end
+
+  def test_null_probe_does_not_pose_as_an_implicit_conversion
+    n = DomainProbes::NullProbe.new
+    refute_respond_to n, :to_str
+    refute_respond_to n, :to_ary
+    refute_respond_to n, :to_hash
+    assert_raises(TypeError) { "a" + n }
+    assert_equal [n], [n].flatten
+    assert_equal({ a: 1 }, { a: 1 }.merge({}))
+    assert_equal({ k: 1 }, (->(**kw) { kw }).call(k: 1))
+  end
 end
