@@ -8,27 +8,35 @@ module DomainProbes
       def initialize
         @events = []
         @mutex = Mutex.new
+        @active = true
       end
+
+      # False once its capture block has ended; threads and fibers that
+      # inherited the recorder then fall back to the real subscribers.
+      def active? = @active
+
+      def close = @active = false
 
       def call(event)
         @mutex.synchronize { @events << event }
       end
     end
 
-    # Returns the Events emitted during the block. Subscribers are replaced by
-    # a recorder for the duration and restored afterwards, even on exceptions.
+    # Returns the Events emitted during the block by the current fiber and
+    # the threads and fibers it spawns. Real subscribers do not receive these
+    # events, and emissions from unrelated threads are left alone. Nests, and
+    # restores the previous recorder even on exceptions.
     def self.capture
       raise ArgumentError, "capture requires a block" unless block_given?
 
-      saved = DomainProbes.subscribers
       recorder = Recorder.new
-      DomainProbes.reset_subscribers!
-      DomainProbes.subscribe(recorder)
+      previous = Fiber[DomainProbes::CAPTURE_KEY]
+      Fiber[DomainProbes::CAPTURE_KEY] = recorder
       begin
         yield
       ensure
-        DomainProbes.reset_subscribers!
-        saved.each { |s| DomainProbes.subscribe(s) }
+        recorder.close
+        Fiber[DomainProbes::CAPTURE_KEY] = previous
       end
       recorder.events.dup
     end

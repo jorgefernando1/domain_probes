@@ -9,6 +9,9 @@ require_relative "domain_probes/testing"
 require_relative "domain_probes/subscribers/logger_subscriber"
 
 module DomainProbes
+  # Fiber-storage key holding the active Testing.capture recorder, if any.
+  CAPTURE_KEY = :domain_probes_capture
+
   @subscribers = [].freeze
   @mutex = Mutex.new
   @on_error = nil
@@ -37,14 +40,31 @@ module DomainProbes
       @on_error || DEFAULT_ON_ERROR
     end
 
-    # Delivers an event to every subscriber; a failing subscriber never
-    # prevents others from running or breaks the caller (see on_error).
+    # Delivers an event to every subscriber. A failing subscriber is handed to
+    # on_error and never prevents the others from running. If on_error itself
+    # raises (as the default does in the test environment), the first such
+    # error is re-raised only after every subscriber has been served.
+    #
+    # Inside Testing.capture, events go to that block's recorder instead.
     def publish(event)
+      recorder = Fiber[CAPTURE_KEY]
+      if recorder&.active?
+        recorder.call(event)
+        return event
+      end
+
+      failure = nil
       @subscribers.each do |subscriber|
         subscriber.call(event)
       rescue StandardError => e
-        on_error.call(e, event)
+        begin
+          on_error.call(e, event)
+        rescue StandardError => handler_error
+          failure ||= handler_error
+        end
       end
+      raise failure if failure
+
       event
     end
   end

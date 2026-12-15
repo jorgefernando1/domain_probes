@@ -40,4 +40,56 @@ class TestingHelpersTest < ProbeTest
     assert_respond_to n, :whatever
     assert_empty DomainProbes::Testing.capture { n.emit(:x) }
   end
+
+  def test_capture_keeps_subscribers_registered_during_the_block
+    late = ->(_e) {}
+    DomainProbes::Testing.capture { DomainProbes.subscribe(late) }
+    assert_includes DomainProbes.subscribers, late
+  end
+
+  def test_capture_ignores_emissions_from_unrelated_threads
+    seen = []
+    DomainProbes.subscribe(->(e) { seen << e.name })
+    go, done = Queue.new, Queue.new
+    worker = Thread.new { go.pop; P.new.go; done << true }
+
+    events = DomainProbes::Testing.capture do
+      P.new.go
+      go << true
+      done.pop
+    end
+    worker.join
+
+    assert_equal 1, events.size, "only the capturing fiber's event is recorded"
+    assert_equal ["t.go"], seen, "the unrelated thread's event reached the real subscriber"
+  end
+
+  def test_capture_records_threads_spawned_inside_the_block
+    events = DomainProbes::Testing.capture { Thread.new { P.new.go }.join }
+    assert_equal 1, events.size
+  end
+
+  def test_thread_that_outlives_capture_goes_back_to_real_subscribers
+    seen = []
+    DomainProbes.subscribe(->(e) { seen << e.name })
+    go, done = Queue.new, Queue.new
+    worker = nil
+    events = DomainProbes::Testing.capture do
+      worker = Thread.new { go.pop; P.new.go; done << true }
+    end
+    go << true
+    done.pop
+    worker.join
+    assert_empty events
+    assert_equal ["t.go"], seen
+  end
+
+  def test_nested_capture_restores_outer_recorder
+    outer = DomainProbes::Testing.capture do
+      inner = DomainProbes::Testing.capture { P.new.go }
+      assert_equal 1, inner.size
+      P.new.go
+    end
+    assert_equal 1, outer.size
+  end
 end
