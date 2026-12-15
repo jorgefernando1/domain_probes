@@ -3,6 +3,7 @@
 module DomainProbes
   class Probe
     LEVELS = %i[debug info warn error].freeze
+    MEASURE_RESERVED = %i[duration_ms error].freeze
 
     class << self
       # Sets (with an argument) or reads the event namespace.
@@ -51,12 +52,15 @@ module DomainProbes
       raise ArgumentError, "measure requires a block" unless block_given?
 
       validate_level!(level)
+      reserved = payload.keys & MEASURE_RESERVED
+      raise ArgumentError, "measure sets #{reserved.inspect} itself; rename the payload key" unless reserved.empty?
+
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       error = nil
       begin
         yield
       rescue Exception => e # rubocop:disable Lint/RescueException
-        error = e.class.name || e.class.to_s
+        error = error_name(e)
         raise
       ensure
         fields = { duration_ms: elapsed_ms(started) }
@@ -72,6 +76,14 @@ module DomainProbes
           emit(name, level: level, **payload, **fields)
         end
       end
+    end
+
+    # Class name of the exception; an anonymous class reports its nearest
+    # named ancestor so the value stays low-cardinality.
+    def error_name(exception)
+      klass = exception.class
+      klass = klass.superclass until klass.name
+      klass.name
     end
 
     def validate_level!(level)

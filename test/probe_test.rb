@@ -118,4 +118,20 @@ class ProbeBehaviourTest < ProbeTest
       assert_equal "business", error.message
     end
   end
+
+  def test_measure_rejects_reserved_payload_keys
+    %i[duration_ms error].each do |key|
+      ran = false
+      assert_raises(ArgumentError) { Timer.new.send(:measure, :x, key => 1) { ran = true } }
+      refute ran, "#{key} must be rejected before the block runs"
+    end
+  end
+
+  def test_measure_reports_nearest_named_class_for_anonymous_exceptions
+    anonymous = Class.new(ArgumentError)
+    events = DomainProbes::Testing.capture do
+      assert_raises(anonymous) { Timer.new.timed { raise anonymous, "boom" } }
+    end
+    assert_equal "ArgumentError", events.first.payload[:error]
+  end
 end
