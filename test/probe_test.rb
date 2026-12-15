@@ -87,4 +87,35 @@ class ProbeBehaviourTest < ProbeTest
   def test_measure_requires_block
     assert_raises(ArgumentError) { OrderProbe.new.send(:measure, :x) }
   end
+
+  class Timer < DomainProbes::Probe
+    namespace "timer"
+    def timed(&) = measure(:timed, &)
+    def early = (timed { return 5 }; 9)
+    def breaking = timed { break }
+    def throwing = catch(:out) { timed { throw :out } }
+  end
+
+  def test_measure_emits_on_return_break_and_throw
+    %i[early breaking throwing].each do |meth|
+      events = DomainProbes::Testing.capture { Timer.new.public_send(meth) }
+      assert_equal 1, events.size, "#{meth} should emit exactly one event"
+      assert_kind_of Float, events.first.payload[:duration_ms]
+      refute events.first.payload.key?(:error), "#{meth} is not an error"
+    end
+  end
+
+  def test_measure_validates_level_before_running_block
+    ran = false
+    assert_raises(ArgumentError) { Timer.new.send(:measure, :x, level: :bogus) { ran = true } }
+    refute ran
+  end
+
+  def test_measure_keeps_business_exception_when_subscriber_fails
+    DomainProbes.subscribe(->(_e) { raise "sink down" })
+    with_env("RACK_ENV" => "test") do
+      error = assert_raises(ArgumentError) { Timer.new.timed { raise ArgumentError, "business" } }
+      assert_equal "business", error.message
+    end
+  end
 end

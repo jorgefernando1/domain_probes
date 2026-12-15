@@ -35,9 +35,7 @@ module DomainProbes
     private
 
     def emit(name, level: :info, **payload)
-      unless LEVELS.include?(level)
-        raise ArgumentError, "unknown level #{level.inspect}, expected one of #{LEVELS.inspect}"
-      end
+      validate_level!(level)
 
       event = Event.new(name: "#{self.class.namespace}.#{name}", level: level,
                         payload: payload, context: Context.current)
@@ -45,20 +43,41 @@ module DomainProbes
       event
     end
 
-    # Emits ONE event after the block, with duration_ms and, if the block
-    # raised, error (exception class name). Re-raises; returns the block value.
+    # Emits ONE event when the block ends, with duration_ms and, if the block
+    # raised, error (exception class name). The event is emitted on every exit:
+    # normal return, exception, and non-local exits (return, break, throw).
+    # Re-raises; returns the block value.
     def measure(name, level: :info, **payload)
       raise ArgumentError, "measure requires a block" unless block_given?
 
+      validate_level!(level)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      error = nil
       begin
-        result = yield
+        yield
       rescue Exception => e # rubocop:disable Lint/RescueException
-        emit(name, level: level, **payload, duration_ms: elapsed_ms(started), error: e.class.name || e.class.to_s)
+        error = e.class.name || e.class.to_s
         raise
+      ensure
+        fields = { duration_ms: elapsed_ms(started) }
+        fields[:error] = error if error
+        if error
+          # The business exception must win over any subscriber failure.
+          begin
+            emit(name, level: level, **payload, **fields)
+          rescue StandardError
+            nil
+          end
+        else
+          emit(name, level: level, **payload, **fields)
+        end
       end
-      emit(name, level: level, **payload, duration_ms: elapsed_ms(started))
-      result
+    end
+
+    def validate_level!(level)
+      return if LEVELS.include?(level)
+
+      raise ArgumentError, "unknown level #{level.inspect}, expected one of #{LEVELS.inspect}"
     end
 
     def elapsed_ms(started)
