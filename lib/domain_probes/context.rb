@@ -7,6 +7,9 @@ module DomainProbes
   module Context
     KEY = :domain_probes_context
     EMPTY = {}.freeze
+    # Keys of the event envelope. Letting data use them would let it overwrite
+    # the real event name or level in a subscriber's output.
+    RESERVED_KEYS = %i[event level].freeze
     SCALAR_CLASSES = [String, Symbol, Integer, Float, TrueClass, FalseClass, NilClass].freeze
 
     class << self
@@ -33,11 +36,17 @@ module DomainProbes
         hash.transform_values { |v| v.is_a?(String) && !v.frozen? ? v.dup.freeze : v }
       end
 
-      private
+      def validate_payload_keys!(payload)
+        reserved = payload.keys & RESERVED_KEYS
+        raise ArgumentError, "#{reserved.inspect} is reserved for the event envelope" unless reserved.empty?
+      end
 
+      # Raises ArgumentError unless every key is a Symbol (not a reserved
+      # envelope key) and every value is a scalar.
       def validate!(attributes)
         attributes.each do |key, value|
           raise ArgumentError, "context keys must be Symbols, got #{key.inspect}" unless key.is_a?(Symbol)
+          raise ArgumentError, "#{key.inspect} is reserved for the event envelope" if RESERVED_KEYS.include?(key)
           next if SCALAR_CLASSES.any? { |klass| value.is_a?(klass) }
 
           raise ArgumentError,

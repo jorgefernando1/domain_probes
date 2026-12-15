@@ -167,4 +167,10 @@ class ContextTest < ProbeTest
     assert_equal({ k: "a" }, captured)
     assert_predicate captured[:k], :frozen?
   end
+
+  def test_reserved_envelope_keys_are_rejected
+    %i[event level].each do |key|
+      assert_raises(ArgumentError) { DomainProbes::Probe.new.with_context(key => "x") { } }
+    end
+  end
 end

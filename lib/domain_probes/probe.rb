@@ -37,6 +37,7 @@ module DomainProbes
 
     def emit(name, level: :info, **payload)
       validate_level!(level)
+      Context.validate_payload_keys!(payload)
 
       event = Event.new(name: "#{self.class.namespace}.#{name}", level: level,
                         payload: payload, context: Context.current)

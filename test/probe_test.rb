@@ -134,4 +134,8 @@ class ProbeBehaviourTest < ProbeTest
     end
     assert_equal "ArgumentError", events.first.payload[:error]
   end
+
+  def test_emit_rejects_reserved_event_key
+    assert_raises(ArgumentError) { DomainProbes::Testing.capture { Timer.new.send(:emit, :x, event: "hijack") } }
+  end
 end
