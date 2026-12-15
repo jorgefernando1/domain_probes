@@ -384,3 +384,7 @@ end
 bundle install   # optional; only minitest and rake
 rake             # or: ruby -w -Ilib -Itest -e 'Dir["test/**/*_test.rb"].each { require_relative _1 }'
 ```
+
+## License
+
+Released under the [MIT License](LICENSE.txt).

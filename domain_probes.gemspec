@@ -12,6 +12,6 @@ Gem::Specification.new do |spec|
   spec.homepage = "https://example.com/domain_probes"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2"
-  spec.files = Dir["lib/**/*.rb"] + %w[README.md GLOSSARY.md]
+  spec.files = Dir["lib/**/*.rb"] + %w[README.md GLOSSARY.md LICENSE.txt]
   spec.require_paths = ["lib"]
 end
